@@ -8,6 +8,7 @@ Free Share is a website that allows people to send content (title, description, 
 - **Email-based Sharing:** Share content with people who don’t have accounts. They will receive the content once they sign up using the email address you shared content with.
 - **Anonymous Sharing:** Option to send content anonymously.
 - **User Inbox & Outbox:** Registered users can view their received and sent content in the inbox and outbox, respectively.
+- **Search, Filter & Sort:** Search inbox messages by sender or title (outbox by recipient or title), show only anonymous messages, and sort by newest, oldest or title.
 
 ## Technologies Used
 

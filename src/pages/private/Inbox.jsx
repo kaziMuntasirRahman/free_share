@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import useGetConversation from "../../hooks/useGetConversation";
-import { useContext } from "react";
+import { useContext, useMemo, useState } from "react";
 import { FirebaseContext } from "../../providers/FirebaseProvider";
 import Content from "../shared/Content";
 
@@ -8,7 +8,29 @@ const Inbox = () => {
   const { user } = useContext(FirebaseContext)
   const { conversation, isLoading } = useGetConversation()
   const inbox = conversation?.inbox || [];
-  console.log(inbox)
+  const [search, setSearch] = useState("");
+  const [anonymousOnly, setAnonymousOnly] = useState(false);
+  const [sort, setSort] = useState("newest");
+
+  const getSenderName = (message) =>
+    message.isAnonymous ? 'Anonymous' : message.sender === user?.email ? 'You' : message.sender;
+
+  const visibleInbox = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const filtered = inbox.filter((message) => {
+      if (anonymousOnly && !message.isAnonymous) return false;
+      if (!query) return true;
+      const sender = (message.sender || "").toLowerCase();
+      const title = (message.content?.title || "").toLowerCase();
+      return sender.includes(query) || title.includes(query);
+    });
+    return [...filtered].sort((a, b) => {
+      if (sort === "oldest") return new Date(a.content?.uploadTime || 0) - new Date(b.content?.uploadTime || 0);
+      if (sort === "title") return (a.content?.title || "").localeCompare(b.content?.title || "");
+      return new Date(b.content?.uploadTime || 0) - new Date(a.content?.uploadTime || 0);
+    });
+  }, [inbox, search, anonymousOnly, sort]);
+
   return (
     <div>
       <div className="overflow-x-auto">
@@ -16,6 +38,32 @@ const Inbox = () => {
           <div />
           <h1 className="text-center text-2xl">Your Inbox</h1>
           <Link to='/outbox' className="hover:underline">Outbox</Link>
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-3 max-w-4xl mx-auto mb-4">
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by sender or title"
+            className="border border-gray-300 rounded px-3 py-2 w-64"
+          />
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            className="border border-gray-300 rounded px-3 py-2 bg-white"
+          >
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="title">Title A-Z</option>
+          </select>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={anonymousOnly}
+              onChange={(e) => setAnonymousOnly(e.target.checked)}
+            />
+            Anonymous only
+          </label>
         </div>
         <table className="table table-zebra max-w-4xl mx-auto">
           {/* head */}
@@ -49,41 +97,47 @@ const Inbox = () => {
                 </>
                 :
                 // Render actual inbox content when data is loaded
-                inbox.map((message, index) => (
-                  <tr key={message} className="hover:!bg-gray-300 transition-all duration-200 ease-in-out">
-
-                    <th className="text-right">{index + 1}</th>
-                    <td className="text-center">{message.isAnonymous ? 'Anonymous' : message.sender === user?.email ? 'You' : message.sender}</td>
-                    <td className="text-center">
-                      {/* The button to open modal */}
-                      <label
-                        htmlFor="my_modal_7"
-                        className="cursor-pointer hover:underline hover:text-black">
-                        {message.content?.title}
-                      </label>
+                visibleInbox.length === 0 ?
+                  <tr>
+                    <td colSpan={4} className="text-center py-8 text-gray-500">
+                      {inbox.length === 0 ? "Your inbox is empty." : "No messages match your search."}
                     </td>
-                    <td>
-                      <div className="avatar">
-                        <div className="mask mask-squircle skeleton h-12 w-12">
-                          <label htmlFor="my_modal_7">
-                            <img src={message.content?.image} className="cursor-pointer" />
-                          </label>
-                        </div>
-                      </div>
-                    </td>
-                    {/* Put this part before </body> tag */}
-                    < input type="checkbox" id="my_modal_7" className="modal-toggle" />
-                    <div className="modal" role="dialog">
-                      <div className="modal-box bg-gray-300/0 shadow-none flex items-center justify-center">
-                      <div className=" scale-105">
-                        <Content content={message.content} />
-                      </div>
-                      </div>
-                      <label className="modal-backdrop" htmlFor="my_modal_7">Close</label>
-                    </div>
-                    {/* modal ends */}
                   </tr>
-                ))
+                  :
+                  visibleInbox.map((message, index) => (
+                    <tr key={message._id || `${message.content?.title}-${index}`} className="hover:!bg-gray-300 transition-all duration-200 ease-in-out">
+                      <th className="text-right">{index + 1}</th>
+                      <td className="text-center">{getSenderName(message)}</td>
+                      <td className="text-center">
+                        {/* The button to open modal */}
+                        <label
+                          htmlFor={`my_modal_${index}`}
+                          className="cursor-pointer hover:underline hover:text-black">
+                          {message.content?.title}
+                        </label>
+                      </td>
+                      <td>
+                        <div className="avatar">
+                          <div className="mask mask-squircle skeleton h-12 w-12">
+                            <label htmlFor={`my_modal_${index}`}>
+                              <img src={message.content?.image} alt={message.content?.title} className="cursor-pointer" />
+                            </label>
+                          </div>
+                        </div>
+                      </td>
+                      {/* Put this part before </body> tag */}
+                      <input type="checkbox" id={`my_modal_${index}`} className="modal-toggle" />
+                      <div className="modal" role="dialog">
+                        <div className="modal-box bg-gray-300/0 shadow-none flex items-center justify-center">
+                          <div className=" scale-105">
+                            <Content content={message.content} />
+                          </div>
+                        </div>
+                        <label className="modal-backdrop" htmlFor={`my_modal_${index}`}>Close</label>
+                      </div>
+                      {/* modal ends */}
+                    </tr>
+                  ))
             }
 
           </tbody>
@@ -94,4 +148,3 @@ const Inbox = () => {
 };
 
 export default Inbox;
-
